@@ -94,6 +94,7 @@ export default function Lobby() {
   const [snackbarText, setSnackbarText] = useState("Room code copied to clipboard!");
   const [showQRModal, setShowQRModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [privacyPassword, setPrivacyPassword] = useState("");
 
   // Fallback config in case state is not yet populated
   const config = gameState.config ?? { numRounds: 3, turnDuration: 80, maxPlayers: 8 };
@@ -453,10 +454,60 @@ export default function Lobby() {
                   </select>
                 </div>
                 <div>
-                  <label>Room Privacy</label>
+                  <label htmlFor="lobby-password-input">Room Privacy</label>
                   <div className="room-privacy-status" data-testid="room-privacy-status">
                     {config.isPrivate ? "🔒 Private (Password required)" : "🌐 Public Room"}
                   </div>
+                  {gameState.isHost && (
+                    <div
+                      className="lobby-privacy-controls"
+                      style={{
+                        display: "flex",
+                        gap: "6px",
+                        marginTop: "6px",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                      }}
+                    >
+                      {!config.isPrivate ? (
+                        <>
+                          <input
+                            id="lobby-password-input"
+                            type="password"
+                            data-testid="lobby-password-input"
+                            placeholder="Set password to make private"
+                            value={privacyPassword}
+                            onChange={(e) => setPrivacyPassword(e.target.value)}
+                            maxLength={64}
+                            style={{ flex: "1 1 160px", minWidth: 0 }}
+                          />
+                          <button
+                            type="button"
+                            className="preset-chip"
+                            data-testid="make-private-btn"
+                            disabled={!privacyPassword.trim()}
+                            onClick={() => {
+                              const pwd = privacyPassword.trim();
+                              if (!pwd) return;
+                              send("update_settings", { password: pwd });
+                              setPrivacyPassword("");
+                            }}
+                          >
+                            🔒 Make Private
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="preset-chip"
+                          data-testid="make-public-btn"
+                          onClick={() => send("update_settings", { password: "" })}
+                        >
+                          🌐 Make Public
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Custom Words Section */}

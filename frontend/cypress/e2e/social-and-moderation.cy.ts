@@ -34,7 +34,23 @@ describe("Skribbl Social, Password & Spectator E2E", () => {
         cy.task("p2WaitForEvent", { type: "room_joined" });
         cy.contains("TrustedFriend").should("be.visible");
 
-        // 4. Host saves custom words and Player 2 receives settings_updated
+        // 4. Host converts private room -> public, then back to private in Lobby
+        cy.get('[data-testid="make-public-btn"]').click();
+        cy.get('[data-testid="room-privacy-status"]').should("contain.text", "Public");
+        cy.task("p2WaitForEvent", { type: "settings_updated" }).then((evt) => {
+          const msg = evt as { payload?: { config?: { is_private?: boolean } } };
+          expect(msg.payload?.config?.is_private).to.eq(false);
+        });
+
+        cy.get('[data-testid="lobby-password-input"]').type("newpass");
+        cy.get('[data-testid="make-private-btn"]').click();
+        cy.get('[data-testid="room-privacy-status"]').should("contain.text", "Private");
+        cy.task("p2WaitForEvent", { type: "settings_updated" }).then((evt) => {
+          const msg = evt as { payload?: { config?: { is_private?: boolean } } };
+          expect(msg.payload?.config?.is_private).to.eq(true);
+        });
+
+        // 5. Host saves custom words and Player 2 receives settings_updated
         cy.get('[data-testid="custom-words-textarea"]').type("pikachu, charizard, bulbasaur");
         cy.get('[data-testid="save-custom-words-btn"]').click();
 

@@ -392,4 +392,38 @@ describe("Lobby", () => {
     expect(screen.getByTestId("private-room-indicator")).toBeInTheDocument();
     expect(screen.getByTestId("room-privacy-status")).toHaveTextContent(/private/i);
   });
+
+  it("allows host to convert a public room to private with a password", async () => {
+    const user = userEvent.setup();
+    const { send } = renderLobby();
+
+    const pwdInput = screen.getByTestId("lobby-password-input");
+    const makePrivateBtn = screen.getByTestId("make-private-btn");
+    expect(makePrivateBtn).toBeDisabled();
+
+    await user.type(pwdInput, "mypassword");
+    expect(makePrivateBtn).not.toBeDisabled();
+    await user.click(makePrivateBtn);
+
+    expect(send).toHaveBeenCalledWith("update_settings", { password: "mypassword" });
+  });
+
+  it("allows host to convert a private room back to public", async () => {
+    const user = userEvent.setup();
+    const gameState: GameState = {
+      ...defaultGameState,
+      config: {
+        numRounds: 3,
+        turnDuration: 80,
+        maxPlayers: 8,
+        isPrivate: true,
+      },
+    };
+    const { send } = renderLobby({ gameState });
+
+    const makePublicBtn = screen.getByTestId("make-public-btn");
+    await user.click(makePublicBtn);
+
+    expect(send).toHaveBeenCalledWith("update_settings", { password: "" });
+  });
 });
