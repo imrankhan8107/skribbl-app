@@ -239,7 +239,7 @@ export default function Canvas({
             aspectRatio: "4 / 3",
             border: "2px solid #333",
             borderRadius: "var(--radius-md, 8px)",
-            cursor: isDrawer ? "crosshair" : "default",
+            cursor: isDrawer ? "var(--canvas-cursor, crosshair)" : "default",
             touchAction: "none",
             transform: isDrawer && activeChaosCard === "flip" ? "rotate(180deg)" : undefined,
             transition: "transform 0.25s ease",
@@ -270,8 +270,8 @@ export default function Canvas({
                 tool === "eraser"
                   ? "2px dashed #e11d48"
                   : tool === "line" || tool === "rect" || tool === "circle"
-                    ? "1.5px dashed rgba(0, 0, 0, 0.9)"
-                    : "1.5px solid rgba(0, 0, 0, 0.8)",
+                    ? "1.5px dashed var(--cursor-ring, rgba(0, 0, 0, 0.9))"
+                    : "1.5px solid var(--cursor-ring, rgba(0, 0, 0, 0.8))",
               boxShadow: "0 0 0 1px rgba(255, 255, 255, 0.9)",
               backgroundColor:
                 tool === "eraser"
