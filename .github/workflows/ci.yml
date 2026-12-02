@@ -2,10 +2,10 @@ name: CI/CD
 
 on:
   push:
-    branches: [ "master", "feature/**", "hotfix/**" ]
+    branches: [ "master", "dev", "feature/**", "hotfix/**" ]
     tags: [ "v*.*.*" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
   workflow_dispatch:
 
 concurrency:
@@ -247,6 +247,20 @@ jobs:
           labels: ${{ steps.meta-app.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy-dev:
+    name: Deploy to Dev Server (dev-skribbl-app)
+    runs-on: self-hosted
+    needs: [e2e-tests]
+    if: (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/feature/')) && vars.ORACLE_DEPLOY_ENABLED == 'true'
+    steps:
+      - name: Deploy branch to Dev environment
+        run: |
+          cd /home/ubuntu/skribbl-app
+          sudo git config --global --add safe.directory /home/ubuntu/skribbl-app || true
+          sudo git fetch origin master
+          sudo git reset --hard origin/master
+          sudo bash /home/ubuntu/skribbl-app/scripts/deploy_dev.sh "${GITHUB_REF_NAME}"
 
   deploy-oracle:
     name: Deploy to Oracle Server (CD)
