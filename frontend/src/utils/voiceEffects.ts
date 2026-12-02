@@ -36,34 +36,95 @@ export function createProcessedMicStream(
   const stoppers: Array<() => void> = [];
 
   if (effect === "chipmunk") {
-    // High-pass + bright nasal formant boost + subtle fast FM shimmer
+    // Real-time dual-delay-line pitch shifter (+1.55x / ~+7.6 semitones helium shift)
+    // using two 180-deg out-of-phase Hann-windowed delay taps so pitch shifts up smoothly.
+    const windowSec = 0.06;
+    const pitchRatio = 1.55;
+    const minDelay = 0.005;
+    const maxSweep = windowSec * (pitchRatio - 1);
+    const bufLen = Math.max(128, Math.round(windowSec * ctx.sampleRate));
+
+    const delayBufA = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const delayBufB = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const gainBufA = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const gainBufB = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+
+    const dA = delayBufA.getChannelData(0);
+    const dB = delayBufB.getChannelData(0);
+    const gA = gainBufA.getChannelData(0);
+    const gB = gainBufB.getChannelData(0);
+
+    for (let i = 0; i < bufLen; i++) {
+      const phaseA = i / bufLen;
+      const phaseB = (phaseA + 0.5) % 1;
+      dA[i] = minDelay + (1 - phaseA) * maxSweep;
+      dB[i] = minDelay + (1 - phaseB) * maxSweep;
+      gA[i] = 0.5 * (1 - Math.cos(2 * Math.PI * phaseA));
+      gB[i] = 0.5 * (1 - Math.cos(2 * Math.PI * phaseB));
+    }
+
+    const delayA = ctx.createDelay(0.2);
+    const delayB = ctx.createDelay(0.2);
+    delayA.delayTime.value = 0;
+    delayB.delayTime.value = 0;
+
+    const gainA = ctx.createGain();
+    const gainB = ctx.createGain();
+    gainA.gain.value = 0;
+    gainB.gain.value = 0;
+
+    const makeLoopSource = (buffer: AudioBuffer) => {
+      const s = ctx.createBufferSource();
+      s.buffer = buffer;
+      s.loop = true;
+      return s;
+    };
+
+    const delaySrcA = makeLoopSource(delayBufA);
+    const delaySrcB = makeLoopSource(delayBufB);
+    const gainSrcA = makeLoopSource(gainBufA);
+    const gainSrcB = makeLoopSource(gainBufB);
+
     const highpass = ctx.createBiquadFilter();
     highpass.type = "highpass";
-    highpass.frequency.value = 340;
+    highpass.frequency.value = 220;
 
-    const peak = ctx.createBiquadFilter();
-    peak.type = "peaking";
-    peak.frequency.value = 2600;
-    peak.Q.value = 2.0;
-    peak.gain.value = 12;
+    const formantBoost = ctx.createBiquadFilter();
+    formantBoost.type = "peaking";
+    formantBoost.frequency.value = 2800;
+    formantBoost.Q.value = 1.4;
+    formantBoost.gain.value = 5;
 
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.value = 420;
-    const modGain = ctx.createGain();
-    modGain.gain.value = 0.28;
+    const outGain = ctx.createGain();
+    outGain.gain.value = 1.15;
 
-    const carrierGain = ctx.createGain();
-    carrierGain.gain.value = 1.1;
-
-    osc.connect(modGain);
-    modGain.connect(carrierGain.gain);
     source.connect(highpass);
-    highpass.connect(peak);
-    peak.connect(carrierGain);
-    carrierGain.connect(dest);
-    osc.start();
-    stoppers.push(() => osc.stop());
+    highpass.connect(delayA);
+    highpass.connect(delayB);
+
+    delayA.connect(gainA);
+    delayB.connect(gainB);
+    gainA.connect(formantBoost);
+    gainB.connect(formantBoost);
+    formantBoost.connect(outGain);
+    outGain.connect(dest);
+
+    delaySrcA.connect(delayA.delayTime);
+    delaySrcB.connect(delayB.delayTime);
+    gainSrcA.connect(gainA.gain);
+    gainSrcB.connect(gainB.gain);
+
+    const startAt = ctx.currentTime + 0.01;
+    delaySrcA.start(startAt);
+    delaySrcB.start(startAt);
+    gainSrcA.start(startAt);
+    gainSrcB.start(startAt);
+    stoppers.push(
+      () => delaySrcA.stop(),
+      () => delaySrcB.stop(),
+      () => gainSrcA.stop(),
+      () => gainSrcB.stop()
+    );
   } else if (effect === "robot") {
     // Classic 55Hz sawtooth ring-modulation + midrange bandpass
     const bandpass = ctx.createBiquadFilter();
@@ -90,26 +151,50 @@ export function createProcessedMicStream(
     osc.start();
     stoppers.push(() => osc.stop());
   } else if (effect === "megaphone") {
-    // Telephone/megaphone bandpass + soft overdrive waveshaper
-    const bandpass = ctx.createBiquadFilter();
-    bandpass.type = "bandpass";
-    bandpass.frequency.value = 1250;
-    bandpass.Q.value = 1.8;
+    // Crunchy bullhorn: tight 650-2600Hz band + nasal 1400Hz horn resonance
+    // + high pre-gain hard overdrive + subtle 18ms metallic horn slapback.
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = 650;
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = "lowpass";
+    lowpass.frequency.value = 2600;
+
+    const hornPeak = ctx.createBiquadFilter();
+    hornPeak.type = "peaking";
+    hornPeak.frequency.value = 1400;
+    hornPeak.Q.value = 2.6;
+    hornPeak.gain.value = 14;
+
+    const preGain = ctx.createGain();
+    preGain.gain.value = 6.0;
 
     const shaper = ctx.createWaveShaper();
     const curve = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
       const x = (i * 2) / 256 - 1;
-      curve[i] = ((3 + 18) * x * 20 * (Math.PI / 180)) / (Math.PI + 18 * Math.abs(x));
+      curve[i] = Math.tanh(4.5 * x) * 0.85;
     }
     shaper.curve = curve;
 
-    const outGain = ctx.createGain();
-    outGain.gain.value = 1.25;
+    const slapDelay = ctx.createDelay(0.1);
+    slapDelay.delayTime.value = 0.018;
+    const slapGain = ctx.createGain();
+    slapGain.gain.value = 0.25;
 
-    source.connect(bandpass);
-    bandpass.connect(shaper);
+    const outGain = ctx.createGain();
+    outGain.gain.value = 0.5;
+
+    source.connect(highpass);
+    highpass.connect(lowpass);
+    lowpass.connect(hornPeak);
+    hornPeak.connect(preGain);
+    preGain.connect(shaper);
     shaper.connect(outGain);
+    shaper.connect(slapDelay);
+    slapDelay.connect(slapGain);
+    slapGain.connect(outGain);
     outGain.connect(dest);
   }
 
