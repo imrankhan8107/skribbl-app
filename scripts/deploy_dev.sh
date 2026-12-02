@@ -39,8 +39,9 @@ docker run -d \
   skribbl-app-dev
 
 # Configure Nginx reverse proxy for dev-skribbl-app.duckdns.org if not yet set up
-if systemctl is-active --quiet nginx && [ ! -f "/etc/nginx/sites-available/skribbl-dev" ]; then
-  cat <<EOF > /etc/nginx/sites-available/skribbl-dev
+if systemctl is-active --quiet nginx; then
+  if [ ! -f "/etc/nginx/sites-available/skribbl-dev" ]; then
+    cat <<EOF > /etc/nginx/sites-available/skribbl-dev
 server {
     listen 80;
     server_name ${DEV_DOMAIN};
@@ -61,11 +62,15 @@ server {
     }
 }
 EOF
-  ln -sf /etc/nginx/sites-available/skribbl-dev /etc/nginx/sites-enabled/skribbl-dev
-  nginx -t && systemctl reload nginx
-  certbot --nginx -d "${DEV_DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email --redirect || {
-    echo "Warning: Certbot SSL for ${DEV_DOMAIN} failed (check DuckDNS DNS). HTTP remains active."
-  }
+    ln -sf /etc/nginx/sites-available/skribbl-dev /etc/nginx/sites-enabled/skribbl-dev
+    nginx -t && systemctl reload nginx
+  fi
+
+  if [ ! -d "/etc/letsencrypt/live/${DEV_DOMAIN}" ]; then
+    certbot --nginx -d "${DEV_DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email --redirect || {
+      echo "Warning: Certbot SSL for ${DEV_DOMAIN} failed (check DuckDNS DNS). HTTP remains active."
+    }
+  fi
 fi
 
 for i in $(seq 1 15); do
