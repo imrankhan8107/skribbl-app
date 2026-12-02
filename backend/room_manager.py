@@ -1937,6 +1937,13 @@ class RoomManager:
                         # Send failed — skip this player, don't block others.
                         pass
 
+        if message.get("type") in {"stroke", "highlighter", "fill", "clear_canvas", "turn_started"}:
+            for sws in list(getattr(room, "_stylus_websockets", ())):
+                try:
+                    await sws.send_text(data)
+                except Exception:
+                    pass
+
         if _TRACE_ENABLED:
             logger.info(
                 "[trace] BE_BROADCAST_LOCAL room=%s type=%s recipients=%d",
@@ -1971,6 +1978,13 @@ class RoomManager:
             if ws is not None and player.is_connected and not isinstance(ws, VirtualTransport):
                 try:
                     await ws.send_bytes(data)
+                except Exception:
+                    pass
+
+        if not include_sender:
+            for sws in list(getattr(room, "_stylus_websockets", ())):
+                try:
+                    await sws.send_bytes(data)
                 except Exception:
                     pass
 

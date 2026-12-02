@@ -152,6 +152,11 @@ async def websocket_handler(websocket: WebSocket) -> None:
                     else:
                         stylus_room_code = rc
                         stylus_drawer_id = drawer_id
+                        stylus_sockets = getattr(target_room, "_stylus_websockets", None)
+                        if stylus_sockets is None:
+                            stylus_sockets = set()
+                            target_room._stylus_websockets = stylus_sockets
+                        stylus_sockets.add(websocket)
                         await websocket.send_json({"type": "stylus_connected", "payload": {"room_code": rc}})
                         if target_player.is_connected and target_player.websocket is not None:
                             try:
@@ -223,6 +228,13 @@ async def websocket_handler(websocket: WebSocket) -> None:
     finally:
         # Stop heartbeat task
         stop_heartbeat(heartbeat_task)
+
+        if stylus_room_code:
+            stylus_room = room_manager.rooms.get(stylus_room_code)
+            if stylus_room is not None:
+                stylus_sockets = getattr(stylus_room, "_stylus_websockets", None)
+                if stylus_sockets is not None:
+                    stylus_sockets.discard(websocket)
 
         # Check if player was identified via mid-game join
         if player_id is None:

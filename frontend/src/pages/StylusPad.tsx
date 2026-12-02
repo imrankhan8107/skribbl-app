@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { encodeStroke } from "../utils/binaryDrawing";
+import { encodeStroke, decodeBinaryDrawEvents } from "../utils/binaryDrawing";
 
 const STYLUS_COLORS = [
   "#000000",
@@ -49,7 +49,65 @@ export default function StylusPad() {
       );
     };
 
+    const renderSegment = (
+      pts: [number, number][],
+      strokeColor: string,
+      size: number,
+      alpha = 1
+    ) => {
+      const ctx = canvasRef.current?.getContext("2d");
+      if (!ctx || pts.length === 0) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = strokeColor;
+      ctx.fillStyle = strokeColor;
+      ctx.lineWidth = size;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0][0], pts[0][1], size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i][0], pts[i][1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const resetCanvas = () => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    };
+
     ws.onmessage = (evt) => {
+      if (evt.data instanceof ArrayBuffer) {
+        try {
+          const events = decodeBinaryDrawEvents(evt.data);
+          for (const ev of events) {
+            if (ev.type === "stroke") {
+              const p = ev.payload as { points: [number, number][]; color: string; size: number };
+              renderSegment(p.points, p.color, p.size, 1);
+            } else if (ev.type === "highlighter") {
+              const p = ev.payload as { points: [number, number][]; color: string; size: number };
+              renderSegment(p.points, p.color, p.size, 0.35);
+            } else if (ev.type === "clear_canvas") {
+              resetCanvas();
+            }
+          }
+        } catch {
+          /* ignore malformed binary frame */
+        }
+        return;
+      }
       if (typeof evt.data !== "string") return;
       try {
         const msg = JSON.parse(evt.data);
@@ -57,6 +115,12 @@ export default function StylusPad() {
           setStatus("connected");
         } else if (msg.type === "error") {
           setStatus("error");
+        } else if (msg.type === "clear_canvas" || msg.type === "turn_started") {
+          resetCanvas();
+        } else if (msg.type === "stroke" && msg.payload) {
+          renderSegment(msg.payload.points, msg.payload.color, msg.payload.size, 1);
+        } else if (msg.type === "highlighter" && msg.payload) {
+          renderSegment(msg.payload.points, msg.payload.color, msg.payload.size, 0.35);
         }
       } catch {
         /* ignore */

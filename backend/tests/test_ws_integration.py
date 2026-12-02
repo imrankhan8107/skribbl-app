@@ -774,6 +774,18 @@ def test_chaos_cards_soundboard_and_stylus_relay(client):
                     break
             assert got_bytes == stylus_stroke
 
+        # Laptop draws a binary stroke -> both Bob and Phone Stylus receive it
+        laptop_stroke = bytes([0x01, 0x00, 0x00, 0xFF, 0x08, 0x00, 0x01, 0x00, 0x60, 0x00, 0x60])
+        ws_host.send_bytes(laptop_stroke)
+        for peer_ws in (ws_p2, ws_stylus):
+            got_bytes = None
+            for _ in range(10):
+                m = peer_ws.receive()
+                if "bytes" in m and m["bytes"] is not None:
+                    got_bytes = m["bytes"]
+                    break
+            assert got_bytes == laptop_stroke
+
         # Soundboard broadcast
         send_msg(ws_p2, "soundboard", {"sound": "airhorn"})
         sb = recv_until_type(ws_host, "soundboard")
