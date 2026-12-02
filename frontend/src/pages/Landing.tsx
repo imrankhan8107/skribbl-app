@@ -303,7 +303,9 @@ export default function Landing() {
                 opacity: 0.85,
               }}
             >
-              {isConnected ? "🟢 Connected to Game Server" : "🟡 Connecting to server..."}
+              {isConnected
+                ? "🟢 Connected to Game Server (v1.3-dev)"
+                : "🟡 Connecting to server..."}
             </div>
           </form>
         </div>
@@ -491,8 +493,8 @@ export default function Landing() {
               with friends, browser doodle game, party games online.
             </p>
             <p className="landing-footer-copyright">
-              &copy; {new Date().getFullYear()} Skribbl &bull; v1.2. All rights reserved. Play with
-              friends worldwide.
+              &copy; {new Date().getFullYear()} Skribbl &bull; v1.3-dev. All rights reserved. Play
+              with friends worldwide.
             </p>
           </footer>
         </div>
