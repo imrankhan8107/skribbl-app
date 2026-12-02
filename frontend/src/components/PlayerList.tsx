@@ -194,7 +194,7 @@ export default function PlayerList({
                 style={{
                   background: "none",
                   border: "none",
-                  cursor: "pointer",
+                  cursor: "var(--app-pointer, pointer)",
                   padding: "2px 4px",
                   fontSize: "13px",
                   opacity: mutedPlayerIds?.has(player.id) ? 1 : 0.6,
@@ -214,7 +214,7 @@ export default function PlayerList({
                 style={{
                   background: "none",
                   border: "none",
-                  cursor: "pointer",
+                  cursor: "var(--app-pointer, pointer)",
                   padding: "2px 4px",
                   fontSize: "13px",
                   opacity: 0.8,

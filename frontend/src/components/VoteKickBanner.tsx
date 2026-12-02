@@ -75,7 +75,7 @@ export default function VoteKickBanner() {
                 padding: "6px 12px",
                 fontSize: "13px",
                 fontWeight: 600,
-                cursor: "pointer",
+                cursor: "var(--app-pointer, pointer)",
               }}
             >
               ✓ Vote Kick ({active.currentVotes}/{active.requiredVotes})
@@ -93,7 +93,7 @@ export default function VoteKickBanner() {
                 padding: "6px 10px",
                 fontSize: "13px",
                 fontWeight: 600,
-                cursor: "pointer",
+                cursor: "var(--app-pointer, pointer)",
               }}
             >
               ✕ No

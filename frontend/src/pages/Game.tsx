@@ -188,7 +188,7 @@ export default function Game() {
             border: "none",
             borderRadius: "4px",
             padding: "6px 12px",
-            cursor: "pointer",
+            cursor: "var(--app-pointer, pointer)",
           }}
         >
           End Game Now

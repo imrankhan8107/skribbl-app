@@ -190,7 +190,7 @@ export default function Landing() {
                 background: "transparent",
                 border: "none",
                 fontSize: "1.1rem",
-                cursor: "pointer",
+                cursor: "var(--app-pointer, pointer)",
                 padding: "2px 6px",
                 color: "inherit",
                 opacity: 0.75,

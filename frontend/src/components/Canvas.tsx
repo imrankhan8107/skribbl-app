@@ -350,7 +350,7 @@ export default function Canvas({
                       ? "3px solid #333"
                       : "1px solid #ccc",
                   borderRadius: 4,
-                  cursor: "pointer",
+                  cursor: "var(--app-pointer, pointer)",
                 }}
               />
             ))}
@@ -367,7 +367,7 @@ export default function Canvas({
                 height: 28,
                 borderRadius: 4,
                 border: "1px solid #ccc",
-                cursor: "pointer",
+                cursor: "var(--app-pointer, pointer)",
                 margin: 2,
                 position: "relative",
                 overflow: "hidden",
@@ -388,7 +388,7 @@ export default function Canvas({
                   position: "absolute",
                   inset: 0,
                   opacity: 0,
-                  cursor: "pointer",
+                  cursor: "var(--app-pointer, pointer)",
                   width: "100%",
                   height: "100%",
                 }}
@@ -419,7 +419,7 @@ export default function Canvas({
                   padding: "4px 10px",
                   border: brushSize === opt.value ? "2px solid #333" : "1px solid #ccc",
                   borderRadius: 4,
-                  cursor: "pointer",
+                  cursor: "var(--app-pointer, pointer)",
                   fontWeight: brushSize === opt.value ? "bold" : "normal",
                   margin: 2,
                 }}
@@ -493,7 +493,7 @@ export default function Canvas({
                   backgroundColor: isSnapActive ? "#e0e7ff" : "transparent",
                   color: isSnapActive ? "#4338ca" : "inherit",
                   borderRadius: 4,
-                  cursor: "pointer",
+                  cursor: "var(--app-pointer, pointer)",
                   fontWeight: isSnapActive ? "bold" : "normal",
                   display: "inline-flex",
                   alignItems: "center",
@@ -520,7 +520,7 @@ export default function Canvas({
                 padding: "4px 10px",
                 border: "1px solid #ccc",
                 borderRadius: 4,
-                cursor: canUndo ? "pointer" : "not-allowed",
+                cursor: canUndo ? "var(--app-pointer, pointer)" : "not-allowed",
                 opacity: canUndo ? 1 : 0.5,
                 margin: 2,
               }}
@@ -537,7 +537,7 @@ export default function Canvas({
                 padding: "4px 10px",
                 border: "1px solid #ccc",
                 borderRadius: 4,
-                cursor: canRedo ? "pointer" : "not-allowed",
+                cursor: canRedo ? "var(--app-pointer, pointer)" : "not-allowed",
                 opacity: canRedo ? 1 : 0.5,
                 margin: 2,
               }}
@@ -646,7 +646,7 @@ function ToolButton({
         padding: "4px 10px",
         border: active ? "2px solid #333" : "1px solid #ccc",
         borderRadius: 4,
-        cursor: "pointer",
+        cursor: "var(--app-pointer, pointer)",
         fontWeight: active ? "bold" : "normal",
         margin: 2,
         display: "inline-flex",
@@ -671,7 +671,7 @@ function ClearButton({ onClear }: { onClear: () => void }) {
         padding: "4px 12px",
         border: "1px solid #ccc",
         borderRadius: 4,
-        cursor: "pointer",
+        cursor: "var(--app-pointer, pointer)",
         margin: 2,
         backgroundColor: "#ff4444",
         color: "white",
