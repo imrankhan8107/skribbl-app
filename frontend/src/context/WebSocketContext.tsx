@@ -10,6 +10,7 @@ import type {
 import { publishDrawing, getCanvasSnapshot, getCanvasHistory } from "./drawingBus";
 import { publishReaction } from "./reactionBus";
 import { publishVoiceState, publishWebRtcSignal } from "./voiceBus";
+import { playSoundboardEffect, type SoundboardSound } from "../utils/voiceEffects";
 import { getStoredAvatarId, getStoredPlayerName, getAvatarForPlayer } from "../utils/avatars";
 import { decodeBinaryDrawEvents } from "../utils/binaryDrawing";
 
@@ -54,6 +55,8 @@ const initialGameState: GameState = {
   pendingSpectatorRoleRequests: [],
   activeVoteKick: null,
   voicePeers: {},
+  chaosCard: null,
+  activeChaos: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -336,6 +339,7 @@ export function gameReducer(state: GameState, action: Action): GameState {
         drawerId: null, // Reset — new drawer will be set by WORD_CHOICES or TURN_STARTED
         currentTheme: null,
         typingUsers: {},
+        activeChaos: null,
         // Transition back to word_selection for the next turn
         phase: "word_selection",
       };
@@ -543,6 +547,30 @@ export function gameReducer(state: GameState, action: Action): GameState {
       return {
         ...state,
         voicePeers: action.payload.voicePeers,
+      };
+
+    case "CHAOS_CARD_EARNED":
+      return {
+        ...state,
+        chaosCard: action.payload.card,
+      };
+
+    case "USE_CHAOS_CARD":
+      return {
+        ...state,
+        chaosCard: null,
+      };
+
+    case "CHAOS_TRIGGERED":
+      return {
+        ...state,
+        activeChaos: action.payload,
+      };
+
+    case "CLEAR_ACTIVE_CHAOS":
+      return {
+        ...state,
+        activeChaos: null,
       };
 
     case "TICK":
@@ -1124,6 +1152,35 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
             type: "VOICE_STATE",
             payload: { voicePeers },
           });
+          return;
+        }
+
+        // Handle Chaos Cards & Soundboard
+        if (msg.type === "chaos_card_earned" && msg.payload?.card) {
+          dispatch({
+            type: "CHAOS_CARD_EARNED",
+            payload: { card: msg.payload.card },
+          });
+          return;
+        }
+        if (msg.type === "chaos_triggered" && msg.payload?.card) {
+          const durationMs = Number(msg.payload.duration_ms) || 6000;
+          const expiresAt = Date.now() + durationMs;
+          dispatch({
+            type: "CHAOS_TRIGGERED",
+            payload: {
+              card: msg.payload.card,
+              byPlayerName: msg.payload.by_player_name ?? "Someone",
+              expiresAt,
+            },
+          });
+          setTimeout(() => {
+            dispatch({ type: "CLEAR_ACTIVE_CHAOS" });
+          }, durationMs);
+          return;
+        }
+        if (msg.type === "soundboard" && msg.payload?.sound) {
+          playSoundboardEffect(msg.payload.sound as SoundboardSound);
           return;
         }
 

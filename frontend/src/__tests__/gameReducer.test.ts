@@ -43,6 +43,8 @@ const initialState: GameState = {
   pendingSpectatorRoleRequests: [],
   activeVoteKick: null,
   voicePeers: {},
+  chaosCard: null,
+  activeChaos: null,
 };
 
 // ---------------------------------------------------------------------------

@@ -94,6 +94,7 @@ describe("Skribbl Social, Password & Spectator E2E", () => {
     cy.get('[data-testid="voice-settings-btn"]').click();
     cy.get('[data-testid="voice-settings-popover"]').should("be.visible");
     cy.get('[data-testid="voice-input-select"]').should("be.visible");
+    cy.get('[data-testid="voice-effect-select"]').should("be.visible").select("robot");
     cy.get('[data-testid="voice-volume-slider"]').should("be.visible");
     cy.get('[data-testid="voice-settings-btn"]').click();
     cy.get('[data-testid="room-code"]')

@@ -54,6 +54,13 @@ describe("Skribbl E2E Game Flow", () => {
             cy.task("p2WaitForEvent", { type: "turn_started" });
 
             // 5. Alice draws on the canvas — sends binary WebSocket frames
+            cy.get('[data-testid="soundboard-bar"]').should("be.visible");
+            cy.get('[data-testid="soundboard-airhorn"]').click();
+            cy.task("p2WaitForEvent", { type: "soundboard" });
+
+            cy.get('[data-testid="phone-stylus-btn"]').should("be.visible").click();
+            cy.get('[data-testid="stylus-qr-modal"]').should("be.visible").click();
+
             cy.get('[data-testid="drawing-canvas"]')
               .should("be.visible")
               .then(($canvas) => {

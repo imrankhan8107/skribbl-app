@@ -8,7 +8,16 @@ import PlayerList from "../components/PlayerList";
 import TimerBar from "../components/TimerBar";
 import VoteKickBanner from "../components/VoteKickBanner";
 import { VoiceControls } from "../components/VoiceControls";
+import { SoundboardBar } from "../components/SoundboardBar";
 import { useGameAudio } from "../hooks/useGameAudio";
+import type { ChaosCardType } from "../types";
+
+const CHAOS_LABELS: Record<ChaosCardType, string> = {
+  flip: "🙃 Flip Canvas (180°)",
+  rainbow: "🌈 Rainbow Glitch",
+  invisible: "🙈 Invisible Ink",
+  earthquake: "🫨 Earthquake Brush",
+};
 import { HeaderBar } from "../components/HeaderBar";
 import { Confetti } from "../components/Confetti";
 import { getAvatarForPlayer } from "../utils/avatars";
@@ -475,7 +484,31 @@ export default function Game() {
           )}
           <TimerBar seconds={gameState.timerSeconds} total={gameState.config?.turnDuration ?? 80} />
           <VoiceControls />
+          <SoundboardBar />
         </div>
+
+        {gameState.activeChaos && (
+          <div className="chaos-banner" data-testid="chaos-banner">
+            🎭 <strong>{gameState.activeChaos.byPlayerName}</strong> unleashed{" "}
+            <strong>{CHAOS_LABELS[gameState.activeChaos.card]}</strong> for 6 seconds!
+          </div>
+        )}
+
+        {!gameState.isDrawer && gameState.chaosCard && (
+          <div className="chaos-card-tray">
+            <button
+              type="button"
+              className="chaos-card-btn"
+              data-testid="use-chaos-card-btn"
+              onClick={() => {
+                send("use_chaos_card", {});
+                dispatch({ type: "USE_CHAOS_CARD" });
+              }}
+            >
+              🎭 Play Chaos Card: {CHAOS_LABELS[gameState.chaosCard]}
+            </button>
+          </div>
+        )}
 
         {/* Hint display — drawer sees the actual word */}
         <div className="hint-display" data-testid="hint-display">

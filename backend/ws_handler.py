@@ -50,6 +50,8 @@ async def websocket_handler(websocket: WebSocket) -> None:
 
     player_id: str | None = None
     room_code: str | None = None
+    stylus_room_code: str | None = None
+    stylus_drawer_id: str | None = None
     heartbeat_task = start_heartbeat(websocket)
 
     try:
@@ -63,6 +65,11 @@ async def websocket_handler(websocket: WebSocket) -> None:
             if raw_bytes is not None:
                 if len(raw_bytes) > 65536:
                     await _send_error(websocket, "MESSAGE_TOO_LARGE", "Message exceeds 64KB limit")
+                    continue
+                if stylus_room_code is not None and stylus_drawer_id is not None:
+                    await room_manager.broadcast_binary(
+                        stylus_room_code, stylus_drawer_id, raw_bytes, include_sender=True
+                    )
                     continue
                 if player_id is None:
                     p_info = room_manager._ws_to_player.get(websocket)
@@ -135,6 +142,36 @@ async def websocket_handler(websocket: WebSocket) -> None:
                     # Application-level pong for heartbeat — always handle locally
                     pass
 
+                elif msg_type == "stylus_connect":
+                    rc = str(payload.get("room_code", "")).strip().upper() if isinstance(payload, dict) else ""
+                    drawer_id = str(payload.get("drawer_id", "")).strip() if isinstance(payload, dict) else ""
+                    target_room = room_manager.rooms.get(rc)
+                    target_player = target_room.get_player(drawer_id) if target_room else None
+                    if target_room is None or target_player is None:
+                        await _send_error(websocket, "ROOM_NOT_FOUND", "Room or player not found for stylus")
+                    else:
+                        stylus_room_code = rc
+                        stylus_drawer_id = drawer_id
+                        await websocket.send_json({"type": "stylus_connected", "payload": {"room_code": rc}})
+                        if target_player.is_connected and target_player.websocket is not None:
+                            try:
+                                await target_player.websocket.send_json({"type": "stylus_status", "payload": {"connected": True}})
+                            except Exception:
+                                pass
+
+                elif msg_type in ("stylus_stroke", "stylus_clear") and stylus_room_code and stylus_drawer_id:
+                    target_room = room_manager.rooms.get(stylus_room_code)
+                    if (
+                        target_room is not None
+                        and target_room.state == RoomState.PLAYING
+                        and target_room.turn
+                        and target_room.turn.drawer_id == stylus_drawer_id
+                    ):
+                        if msg_type == "stylus_clear":
+                            await room_manager.broadcast(stylus_room_code, {"type": "clear_canvas", "payload": {}})
+                        elif isinstance(payload, dict):
+                            await room_manager.broadcast(stylus_room_code, {"type": "stroke", "payload": payload})
+
                 else:
                     # Check if this websocket was approved via midgame join request
                     if player_id is None:
@@ -153,7 +190,7 @@ async def websocket_handler(websocket: WebSocket) -> None:
                             "toggle_ready", "rematch", "end_game_now", "update_profile",
                             "undo", "shape", "highlighter", "respond_join_request", "cancel_join_request",
                             "request_become_player", "respond_spectator_role_request", "cancel_spectator_role_request",
-                            "webrtc_signal", "voice_state",
+                            "webrtc_signal", "voice_state", "use_chaos_card", "soundboard",
                         }
                         if msg_type not in known_types:
                             await _send_error(websocket, "UNKNOWN_MESSAGE", f"Unknown message type: {msg_type}")
@@ -444,6 +481,38 @@ async def _handle_local_message(
             joined = bool(payload.get("joined", False))
             muted = bool(payload.get("muted", False))
             await room_manager.update_voice_state(player_id, joined=joined, muted=muted)
+
+    elif msg_type == "use_chaos_card":
+        room = room_manager._find_room_by_player(player_id)
+        if room is not None and room.state == RoomState.PLAYING and room.turn and room.turn.drawer_id != player_id:
+            chaos_cards = getattr(room, "_chaos_cards", {})
+            card = chaos_cards.pop(player_id, None)
+            player = room.get_player(player_id)
+            if card and player:
+                await room_manager.broadcast(room.code, {
+                    "type": "chaos_triggered",
+                    "payload": {
+                        "card": card,
+                        "by_player_name": player.name,
+                        "duration_ms": 6000,
+                    },
+                })
+
+    elif msg_type == "soundboard":
+        room = room_manager._find_room_by_player(player_id)
+        if room is not None and isinstance(payload, dict):
+            sound = payload.get("sound", "")
+            if sound in {"drumroll", "buzzer", "rimshot", "airhorn"}:
+                player = room.get_player(player_id)
+                if player:
+                    await room_manager.broadcast(room.code, {
+                        "type": "soundboard",
+                        "payload": {
+                            "sound": sound,
+                            "player_id": player_id,
+                            "player_name": player.name,
+                        },
+                    })
 
     elif msg_type == "reaction":
         room = room_manager._find_room_by_player(player_id)

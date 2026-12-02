@@ -523,6 +523,24 @@ async def handle_guess(room: Room, player_id: str, text: str, room_manager) -> N
             "payload": {"player_name": player.name},
         })
 
+        # Award a Chaos Card to the first guesser of the turn (for use on a future drawer)
+        if len(room.turn.guess_order) == 1:
+            chaos_cards = getattr(room, "_chaos_cards", None)
+            if chaos_cards is None:
+                chaos_cards = {}
+                room._chaos_cards = chaos_cards
+            if player.id not in chaos_cards:
+                card_type = random.choice(["flip", "rainbow", "invisible", "earthquake"])
+                chaos_cards[player.id] = card_type
+                if player.is_connected and player.websocket is not None:
+                    try:
+                        await player.websocket.send_text(json_dumps({
+                            "type": "chaos_card_earned",
+                            "payload": {"card": card_type},
+                        }))
+                    except Exception:
+                        pass
+
         # Check if all connected guessers have guessed (Requirement 6.7)
         all_guessed = all(
             p.has_guessed

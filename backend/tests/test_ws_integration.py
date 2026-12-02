@@ -731,3 +731,76 @@ def test_webrtc_signaling_and_voice_state_relay(client):
         vs_leave = recv_until_type(ws_p2, "voice_state")
         assert vs_leave["payload"]["joined"] is False
         assert host_id not in vs_leave["payload"]["voice_peers"]
+
+
+# --- Test 18: Chaos Cards, Soundboard & Phone-as-a-Stylus ---
+
+def test_chaos_cards_soundboard_and_stylus_relay(client):
+    """First guesser earns a Chaos Card, soundboard broadcasts SFX, and stylus companion relays strokes."""
+    with client.websocket_connect("/ws") as ws_host, \
+         client.websocket_connect("/ws") as ws_p2, \
+         client.websocket_connect("/ws") as ws_stylus:
+
+        created = create_room(ws_host, "Alice")
+        room_code = created["payload"]["room_code"]
+        host_id = created["payload"]["player_id"]
+
+        joined = join_room(ws_p2, "Bob", room_code)
+        p2_id = joined["payload"]["player_id"]
+        recv_until_type(ws_host, "player_list")
+
+        # Start game — Turn 1: Alice draws
+        send_msg(ws_host, "start_game")
+        recv_until_type(ws_host, "game_started")
+        recv_until_type(ws_p2, "game_started")
+        choices = recv_until_type(ws_host, "word_choices")["payload"]["choices"]
+        send_msg(ws_host, "select_word", {"word": choices[0]})
+        recv_until_type(ws_host, "turn_started")
+        recv_until_type(ws_p2, "turn_started")
+
+        # Phone Stylus connects for Alice and sends a binary stroke
+        send_msg(ws_stylus, "stylus_connect", {"room_code": room_code, "drawer_id": host_id})
+        stylus_ok = recv_until_type(ws_stylus, "stylus_connected")
+        assert stylus_ok["payload"]["room_code"] == room_code
+
+        stylus_stroke = bytes([0x01, 0xFF, 0x00, 0x00, 0x05, 0x00, 0x01, 0x00, 0x50, 0x00, 0x50])
+        ws_stylus.send_bytes(stylus_stroke)
+        for peer_ws in (ws_host, ws_p2):
+            got_bytes = None
+            for _ in range(10):
+                m = peer_ws.receive()
+                if "bytes" in m and m["bytes"] is not None:
+                    got_bytes = m["bytes"]
+                    break
+            assert got_bytes == stylus_stroke
+
+        # Soundboard broadcast
+        send_msg(ws_p2, "soundboard", {"sound": "airhorn"})
+        sb = recv_until_type(ws_host, "soundboard")
+        assert sb["payload"]["sound"] == "airhorn"
+
+        # Bob guesses first -> earns a Chaos Card
+        send_msg(ws_p2, "guess", {"text": choices[0]})
+        earned = recv_until_type(ws_p2, "chaos_card_earned")
+        assert earned["payload"]["card"] in {"flip", "rainbow", "invisible", "earthquake"}
+
+        # Turn 2: Bob draws, Alice guesses? Wait: Bob holds the card, so let's skip to when Bob is guesser or verify Turn 2 starts
+        recv_until_type(ws_p2, "turn_ended")
+        bob_choices = recv_until_type(ws_p2, "word_choices")["payload"]["choices"]
+        send_msg(ws_p2, "select_word", {"word": bob_choices[0]})
+        recv_until_type(ws_host, "turn_started")
+        send_msg(ws_host, "guess", {"text": bob_choices[0]})
+        alice_earned = recv_until_type(ws_host, "chaos_card_earned")
+        assert alice_earned["payload"]["card"] in {"flip", "rainbow", "invisible", "earthquake"}
+
+        # Turn 3 (Round 2): Alice draws again -> Bob plays his Chaos Card on Alice!
+        recv_until_type(ws_host, "turn_ended")
+        r2_choices = recv_until_type(ws_host, "word_choices")["payload"]["choices"]
+        send_msg(ws_host, "select_word", {"word": r2_choices[0]})
+        recv_until_type(ws_host, "turn_started")
+        recv_until_type(ws_p2, "turn_started")
+
+        send_msg(ws_p2, "use_chaos_card", {})
+        chaos = recv_until_type(ws_host, "chaos_triggered")
+        assert chaos["payload"]["card"] == earned["payload"]["card"]
+        assert chaos["payload"]["by_player_name"] == "Bob"

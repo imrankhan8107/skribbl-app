@@ -13,6 +13,7 @@ export function VoiceControls() {
     selectedInputId,
     selectedOutputId,
     outputVolume,
+    voiceEffect,
     supportsOutputSelection,
     joinVoice,
     leaveVoice,
@@ -20,6 +21,7 @@ export function VoiceControls() {
     setInputDevice,
     setOutputDevice,
     setOutputVolume,
+    setVoiceEffect,
     refreshDevices,
     clearVoiceError,
   } = useVoiceChat();
@@ -155,6 +157,23 @@ export function VoiceControls() {
                 Output device selection uses system default in this browser.
               </span>
             )}
+          </div>
+
+          <div className="voice-setting-group">
+            <label htmlFor="voice-effect-select">🎭 Voice Changer</label>
+            <select
+              id="voice-effect-select"
+              data-testid="voice-effect-select"
+              value={voiceEffect}
+              onChange={(e) =>
+                void setVoiceEffect(e.target.value as "normal" | "chipmunk" | "robot" | "megaphone")
+              }
+            >
+              <option value="normal">🎤 Normal Voice</option>
+              <option value="chipmunk">🐿️ Chipmunk (Helium)</option>
+              <option value="robot">🤖 Robot</option>
+              <option value="megaphone">📢 Megaphone</option>
+            </select>
           </div>
 
           <div className="voice-setting-group">

@@ -8,10 +8,12 @@ import { useWebSocket } from "./useWebSocket";
 export type DrawingTool = "pen" | "highlighter" | "eraser" | "fill" | "line" | "rect" | "circle";
 export type BrushSize = "xs" | "small" | "medium" | "large" | "xl";
 
-import type { DrawingAction } from "../types";
+import type { ChaosCardType, DrawingAction } from "../types";
 import { getConstrainedEnd, type ConstrainableShape } from "../utils/shapeSnap";
 import { encodeStroke } from "../utils/binaryDrawing";
 export type { DrawingAction };
+
+const RAINBOW_COLORS = ["#ff007f", "#ff7f00", "#ffd400", "#00e676", "#00b0ff", "#a855f7"];
 
 export interface UseCanvasReturn {
   color: string;
@@ -66,9 +68,13 @@ export const BRUSH_SIZES: Record<BrushSize, number> = {
 
 export function useCanvas(
   canvasRef: React.RefObject<HTMLCanvasElement>,
-  isDrawer: boolean
+  isDrawer: boolean,
+  activeChaosCard: ChaosCardType | null = null
 ): UseCanvasReturn {
   const { send, sendBinary } = useWebSocket();
+  const activeChaosRef = useRef<ChaosCardType | null>(activeChaosCard);
+  activeChaosRef.current = activeChaosCard;
+  const rainbowIdxRef = useRef(0);
 
   const [color, setColor] = useState<string>("#000000");
   const [brushSize, setBrushSize] = useState<BrushSize>("medium");
@@ -147,11 +153,19 @@ export function useCanvas(
       // Scale from CSS display size to internal canvas resolution
       const scaleX = canvas.width / rect.width;
       const scaleY = canvas.height / rect.height;
-      const x = (e.clientX - rect.left) * scaleX;
-      const y = (e.clientY - rect.top) * scaleY;
+      let x = (e.clientX - rect.left) * scaleX;
+      let y = (e.clientY - rect.top) * scaleY;
+      if (isDrawer && activeChaosRef.current === "flip") {
+        x = canvas.width - x;
+        y = canvas.height - y;
+      }
+      if (isDrawer && activeChaosRef.current === "earthquake") {
+        x = Math.max(0, Math.min(canvas.width, x + (Math.random() - 0.5) * 14));
+        y = Math.max(0, Math.min(canvas.height, y + (Math.random() - 0.5) * 14));
+      }
       return [x, y];
     },
-    [canvasRef]
+    [canvasRef, isDrawer]
   );
 
   // ---------------------------------------------------------------------------
@@ -758,7 +772,12 @@ export function useCanvas(
         return;
       }
 
-      const strokeColor = currentTool === "eraser" ? CANVAS_BG : colorRef.current;
+      const strokeColor =
+        currentTool === "eraser"
+          ? CANVAS_BG
+          : activeChaosRef.current === "rainbow"
+            ? RAINBOW_COLORS[rainbowIdxRef.current++ % RAINBOW_COLORS.length]
+            : colorRef.current;
       const size = BRUSH_SIZES[brushSizeRef.current];
 
       // Ensure the batch seamlessly connects with the previous point
@@ -819,7 +838,12 @@ export function useCanvas(
         strokeBatchTimerRef.current = null;
       }
 
-      const strokeColor = currentTool === "eraser" ? CANVAS_BG : colorRef.current;
+      const strokeColor =
+        currentTool === "eraser"
+          ? CANVAS_BG
+          : activeChaosRef.current === "rainbow"
+            ? RAINBOW_COLORS[rainbowIdxRef.current++ % RAINBOW_COLORS.length]
+            : colorRef.current;
       const size = BRUSH_SIZES[brushSizeRef.current];
 
       if (currentTool === "highlighter") {
@@ -853,7 +877,12 @@ export function useCanvas(
       }
 
       pointsRef.current.push([x, y]);
-      const strokeColor = currentTool === "eraser" ? CANVAS_BG : colorRef.current;
+      const strokeColor =
+        currentTool === "eraser"
+          ? CANVAS_BG
+          : activeChaosRef.current === "rainbow"
+            ? RAINBOW_COLORS[rainbowIdxRef.current++ % RAINBOW_COLORS.length]
+            : colorRef.current;
       const size = BRUSH_SIZES[brushSizeRef.current];
       const points = pointsRef.current;
 
@@ -945,7 +974,12 @@ export function useCanvas(
         return;
       }
 
-      const strokeColor = currentTool === "eraser" ? CANVAS_BG : colorRef.current;
+      const strokeColor =
+        currentTool === "eraser"
+          ? CANVAS_BG
+          : activeChaosRef.current === "rainbow"
+            ? RAINBOW_COLORS[rainbowIdxRef.current++ % RAINBOW_COLORS.length]
+            : colorRef.current;
       const size = BRUSH_SIZES[brushSizeRef.current];
       const points = pointsRef.current;
 

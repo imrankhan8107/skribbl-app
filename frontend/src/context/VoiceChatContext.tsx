@@ -6,6 +6,11 @@ import {
   type VoiceStateEvent,
   type WebRtcSignalEvent,
 } from "./voiceBus";
+import {
+  createProcessedMicStream,
+  type ProcessedMicHandle,
+  type VoiceEffectType,
+} from "../utils/voiceEffects";
 
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
@@ -28,6 +33,7 @@ export interface VoiceChatContextValue {
   selectedInputId: string;
   selectedOutputId: string;
   outputVolume: number;
+  voiceEffect: VoiceEffectType;
   supportsOutputSelection: boolean;
   joinVoice: () => Promise<void>;
   leaveVoice: () => void;
@@ -35,6 +41,7 @@ export interface VoiceChatContextValue {
   setInputDevice: (deviceId: string) => Promise<void>;
   setOutputDevice: (deviceId: string) => Promise<void>;
   setOutputVolume: (volume: number) => void;
+  setVoiceEffect: (effect: VoiceEffectType) => Promise<void>;
   refreshDevices: () => Promise<void>;
   clearVoiceError: () => void;
 }
@@ -50,6 +57,7 @@ const VoiceChatContext = createContext<VoiceChatContextValue>({
   selectedInputId: "",
   selectedOutputId: "",
   outputVolume: 100,
+  voiceEffect: "normal",
   supportsOutputSelection: false,
   joinVoice: async () => {},
   leaveVoice: () => {},
@@ -57,6 +65,7 @@ const VoiceChatContext = createContext<VoiceChatContextValue>({
   setInputDevice: async () => {},
   setOutputDevice: async () => {},
   setOutputVolume: () => {},
+  setVoiceEffect: async () => {},
   refreshDevices: async () => {},
   clearVoiceError: () => {},
 });
@@ -75,13 +84,17 @@ export function VoiceChatProvider({ children }: { children: React.ReactNode }) {
   const [selectedInputId, setSelectedInputId] = useState("");
   const [selectedOutputId, setSelectedOutputId] = useState("");
   const [outputVolume, setOutputVolumeState] = useState(100);
+  const [voiceEffect, setVoiceEffectState] = useState<VoiceEffectType>("normal");
   const [connectedCount, setConnectedCount] = useState(0);
 
   const inVoiceRef = useRef(false);
   const isMutedRef = useRef(false);
   const outputVolumeRef = useRef(100);
   const selectedOutputIdRef = useRef("");
+  const voiceEffectRef = useRef<VoiceEffectType>("normal");
   const iceServersRef = useRef<RTCIceServer[]>(DEFAULT_ICE_SERVERS);
+  const rawMicStreamRef = useRef<MediaStream | null>(null);
+  const processedHandleRef = useRef<ProcessedMicHandle | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const pendingCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
@@ -198,6 +211,14 @@ export function VoiceChatProvider({ children }: { children: React.ReactNode }) {
     for (const peerId of Array.from(peersRef.current.keys())) {
       cleanupPeer(peerId);
     }
+    if (processedHandleRef.current) {
+      processedHandleRef.current.cleanup();
+      processedHandleRef.current = null;
+    }
+    if (rawMicStreamRef.current) {
+      rawMicStreamRef.current.getTracks().forEach((t) => t.stop());
+      rawMicStreamRef.current = null;
+    }
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -309,14 +330,17 @@ export function VoiceChatProvider({ children }: { children: React.ReactNode }) {
       /* fall back to DEFAULT_ICE_SERVERS */
     }
     try {
-      const stream = await getMicStream(selectedInputId || undefined);
-      localStreamRef.current = stream;
+      const rawStream = await getMicStream(selectedInputId || undefined);
+      rawMicStreamRef.current = rawStream;
+      const handle = createProcessedMicStream(rawStream, voiceEffectRef.current);
+      processedHandleRef.current = handle;
+      localStreamRef.current = handle.stream;
       inVoiceRef.current = true;
       isMutedRef.current = false;
       setInVoice(true);
       setIsMuted(false);
 
-      const activeTrack = stream.getAudioTracks()[0];
+      const activeTrack = rawStream.getAudioTracks()[0];
       const activeDeviceId = activeTrack?.getSettings?.().deviceId;
       if (activeDeviceId) {
         setSelectedInputId(activeDeviceId);
@@ -349,31 +373,56 @@ export function VoiceChatProvider({ children }: { children: React.ReactNode }) {
     send,
   ]);
 
+  const applyVoiceEffectToPeers = useCallback(async (effect: VoiceEffectType) => {
+    if (!inVoiceRef.current || !rawMicStreamRef.current) return;
+    if (processedHandleRef.current) {
+      processedHandleRef.current.cleanup();
+      processedHandleRef.current = null;
+    }
+    const handle = createProcessedMicStream(rawMicStreamRef.current, effect);
+    processedHandleRef.current = handle;
+    localStreamRef.current = handle.stream;
+    const newTrack = handle.stream.getAudioTracks()[0];
+    if (!newTrack) return;
+    rawMicStreamRef.current.getAudioTracks().forEach((t) => {
+      t.enabled = !isMutedRef.current;
+    });
+    newTrack.enabled = !isMutedRef.current;
+
+    for (const pc of peersRef.current.values()) {
+      const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
+      if (sender) {
+        await sender.replaceTrack(newTrack);
+      }
+    }
+  }, []);
+
+  const setVoiceEffect = useCallback(
+    async (effect: VoiceEffectType) => {
+      voiceEffectRef.current = effect;
+      setVoiceEffectState(effect);
+      await applyVoiceEffectToPeers(effect);
+    },
+    [applyVoiceEffectToPeers]
+  );
+
   const setInputDevice = useCallback(
     async (deviceId: string) => {
       setSelectedInputId(deviceId);
       if (!inVoiceRef.current) return;
       try {
-        const newStream = await getMicStream(deviceId || undefined);
-        const newTrack = newStream.getAudioTracks()[0];
-        if (!newTrack) return;
-        newTrack.enabled = !isMutedRef.current;
-
-        for (const pc of peersRef.current.values()) {
-          const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
-          if (sender) {
-            await sender.replaceTrack(newTrack);
-          }
+        const newRawStream = await getMicStream(deviceId || undefined);
+        const oldRaw = rawMicStreamRef.current;
+        rawMicStreamRef.current = newRawStream;
+        await applyVoiceEffectToPeers(voiceEffectRef.current);
+        if (oldRaw) {
+          oldRaw.getTracks().forEach((t) => t.stop());
         }
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((t) => t.stop());
-        }
-        localStreamRef.current = newStream;
       } catch {
         setVoiceError("Failed to switch microphone device.");
       }
     },
-    [getMicStream]
+    [applyVoiceEffectToPeers, getMicStream]
   );
 
   const setOutputDevice = useCallback(async (deviceId: string) => {
@@ -492,6 +541,7 @@ export function VoiceChatProvider({ children }: { children: React.ReactNode }) {
         selectedInputId,
         selectedOutputId,
         outputVolume,
+        voiceEffect,
         supportsOutputSelection,
         joinVoice,
         leaveVoice,
@@ -499,6 +549,7 @@ export function VoiceChatProvider({ children }: { children: React.ReactNode }) {
         setInputDevice,
         setOutputDevice,
         setOutputVolume,
+        setVoiceEffect,
         refreshDevices,
         clearVoiceError: () => setVoiceError(null),
       }}

@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { useCanvas, BRUSH_SIZES } from "../hooks/useCanvas";
 import { useWebSocket } from "../hooks/useWebSocket";
 import type { BrushSize, DrawingAction } from "../hooks/useCanvas";
@@ -64,7 +65,10 @@ export default function Canvas({
   onTransitionComplete,
 }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const { send } = useWebSocket();
+  const { gameState, send } = useWebSocket();
+  const activeChaosCard = gameState.activeChaos?.card ?? null;
+  const [showStylusQR, setShowStylusQR] = useState(false);
+  const [stylusQRDataUrl, setStylusQRDataUrl] = useState("");
   const {
     color,
     setColor,
@@ -85,7 +89,15 @@ export default function Canvas({
     renderRemoteFill,
     renderRemoteUndo,
     getHistory,
-  } = useCanvas(canvasRef, isDrawer);
+  } = useCanvas(canvasRef, isDrawer, activeChaosCard);
+
+  useEffect(() => {
+    if (!showStylusQR || !gameState.roomCode || !gameState.localPlayerId) return;
+    const url = `${window.location.origin}/stylus/${gameState.roomCode}?drawer=${gameState.localPlayerId}`;
+    QRCode.toDataURL(url, { width: 220, margin: 2 })
+      .then(setStylusQRDataUrl)
+      .catch(() => {});
+  }, [showStylusQR, gameState.roomCode, gameState.localPlayerId]);
 
   // Initialize canvas with white background on mount
   useEffect(() => {
@@ -229,6 +241,8 @@ export default function Canvas({
             borderRadius: "var(--radius-md, 8px)",
             cursor: isDrawer ? "crosshair" : "default",
             touchAction: "none",
+            transform: isDrawer && activeChaosCard === "flip" ? "rotate(180deg)" : undefined,
+            transition: "transform 0.25s ease",
           }}
         />
         {isDrawer && isHoveringCanvas && cursorPos && tool !== "fill" && (
@@ -532,13 +546,73 @@ export default function Canvas({
             </button>
           </div>
 
-          {/* Clear Canvas Button */}
-          <div className="toolbar-section">
+          {/* Clear Canvas & Phone Stylus */}
+          <div
+            className="toolbar-section"
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
             <ClearButton onClear={handleClear} />
+            <button
+              type="button"
+              className="phone-stylus-btn"
+              data-testid="phone-stylus-btn"
+              onClick={() => setShowStylusQR(true)}
+              title="Scan QR with your phone to draw on your phone screen"
+            >
+              📱 Phone Stylus
+            </button>
           </div>
         </div>
       ) : (
         <ReactionToolbar onReact={(emoji) => send("reaction", { emoji })} />
+      )}
+
+      {showStylusQR && (
+        <div
+          className="modal-backdrop"
+          data-testid="stylus-qr-modal"
+          onClick={() => setShowStylusQR(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 80,
+          }}
+        >
+          <div
+            className="stylus-qr-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "var(--color-surface, #fff)",
+              borderRadius: "12px",
+              padding: "1.25rem",
+              maxWidth: "320px",
+              textAlign: "center",
+              boxShadow: "0 16px 40px rgba(0,0,0,0.25)",
+            }}
+          >
+            <h3 style={{ margin: "0 0 0.5rem" }}>📱 Phone-as-a-Stylus</h3>
+            <p style={{ fontSize: "0.85rem", opacity: 0.8, marginBottom: "0.75rem" }}>
+              Scan this QR code with your phone to turn your phone into a wireless touch drawing
+              pad!
+            </p>
+            {stylusQRDataUrl && (
+              <img
+                src={stylusQRDataUrl}
+                alt="Phone Stylus QR Code"
+                style={{ width: 200, height: 200, borderRadius: "8px" }}
+              />
+            )}
+            <div style={{ marginTop: "0.75rem" }}>
+              <button type="button" className="voice-btn" onClick={() => setShowStylusQR(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

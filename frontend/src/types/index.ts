@@ -102,6 +102,14 @@ export interface ActiveVoteKick {
   hasVoted?: boolean;
 }
 
+export type ChaosCardType = "flip" | "rainbow" | "invisible" | "earthquake";
+
+export interface ActiveChaos {
+  card: ChaosCardType;
+  byPlayerName: string;
+  expiresAt: number;
+}
+
 export interface GameState {
   phase: GamePhase;
   roomCode: string | null;
@@ -139,6 +147,8 @@ export interface GameState {
   pendingSpectatorRoleRequests?: SpectatorRoleRequest[];
   activeVoteKick?: ActiveVoteKick | null;
   voicePeers?: Record<string, { muted: boolean }>;
+  chaosCard?: ChaosCardType | null;
+  activeChaos?: ActiveChaos | null;
 }
 
 export interface ChatMessage {
@@ -336,5 +346,9 @@ export type Action =
       };
     }
   | { type: "VOICE_STATE"; payload: { voicePeers: Record<string, { muted: boolean }> } }
+  | { type: "CHAOS_CARD_EARNED"; payload: { card: ChaosCardType } }
+  | { type: "CHAOS_TRIGGERED"; payload: ActiveChaos }
+  | { type: "CLEAR_ACTIVE_CHAOS" }
+  | { type: "USE_CHAOS_CARD" }
   | { type: "TICK" }
   | { type: "RESET" };

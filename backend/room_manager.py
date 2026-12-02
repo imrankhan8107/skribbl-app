@@ -1953,7 +1953,7 @@ class RoomManager:
             except Exception as e:
                 logger.error("Failed to publish to Redis for room %s: %s", room_code, e)
 
-    async def broadcast_binary(self, room_code: str, sender_id: str, data: bytes) -> None:
+    async def broadcast_binary(self, room_code: str, sender_id: str, data: bytes, include_sender: bool = False) -> None:
         """Broadcast a binary drawing frame from the current drawer to other local players."""
         room = self.rooms.get(room_code)
         if (
@@ -1965,7 +1965,7 @@ class RoomManager:
             return
 
         for player in room.players:
-            if player.id == sender_id:
+            if not include_sender and player.id == sender_id:
                 continue
             ws = player.websocket
             if ws is not None and player.is_connected and not isinstance(ws, VirtualTransport):
